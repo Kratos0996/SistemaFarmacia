@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.HideImage
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -28,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.sistemafarmacia.model.Medicamento
-import com.example.sistemafarmacia.ui.util.IconosCategoria
 
 @Composable
 fun TarjetaProducto(
@@ -47,7 +49,9 @@ fun TarjetaProducto(
     alAumentar: () -> Unit = {},
     alDisminuir: () -> Unit = {},
     alEditar: () -> Unit = {},
-    alEliminar: () -> Unit = {}
+    alEliminar: () -> Unit = {},
+    alFotografiar: (() -> Unit)? = null,
+    alQuitarFoto: (() -> Unit)? = null
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -58,12 +62,8 @@ fun TarjetaProducto(
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = IconosCategoria.porCategoria(medicamento.categoria),
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    FotoProducto(medicamento.fotoUri, medicamento.nombre, medicamento.categoria,
+                        modifier = Modifier.size(72.dp))
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -194,6 +194,22 @@ fun TarjetaProducto(
                                 contentDescription = "Aumentar cantidad de ${medicamento.nombre}",
                                 modifier = Modifier.size(24.dp)
                             )
+                        }
+                    }
+                }
+            }
+            if (mostrarControles && alFotografiar != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = alFotografiar, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (medicamento.fotoUri == null) "Fotografiar" else "Cambiar foto")
+                    }
+                    if (medicamento.fotoUri != null && alQuitarFoto != null) {
+                        IconButton(onClick = alQuitarFoto, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.HideImage, contentDescription = "Quitar fotografía de ${medicamento.nombre}",
+                                modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }

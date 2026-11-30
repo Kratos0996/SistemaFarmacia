@@ -11,32 +11,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,18 +32,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.sistemafarmacia.data.local.FarmaciaDatabase
+import com.example.sistemafarmacia.data.remote.FarmaciaRemotaRepository
+import com.example.sistemafarmacia.data.remote.TasaCambioRepository
 import com.example.sistemafarmacia.data.repository.FarmaciaRepository
 import com.example.sistemafarmacia.model.Categoria
 import com.example.sistemafarmacia.model.Categorias
+import com.example.sistemafarmacia.model.Medicamento
+import com.example.sistemafarmacia.model.Rol
 import com.example.sistemafarmacia.model.Rutas
-import com.example.sistemafarmacia.ui.screens.CarritoScreen
-import com.example.sistemafarmacia.ui.screens.GestionInventarioScreen
-import com.example.sistemafarmacia.ui.screens.InicioScreen
-import com.example.sistemafarmacia.ui.screens.InicioSesionScreen
-import com.example.sistemafarmacia.ui.screens.PerfilScreen
+import com.example.sistemafarmacia.ui.screens.*
 import com.example.sistemafarmacia.ui.theme.SistemaFarmaciaTheme
-import com.example.sistemafarmacia.viewmodel.FarmaciaViewModel
-import com.example.sistemafarmacia.viewmodel.FarmaciaViewModelFactory
+import com.example.sistemafarmacia.viewmodel.*
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -65,11 +50,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
         val baseDatos = FarmaciaDatabase.obtenerInstancia(applicationContext)
         val repositorio = FarmaciaRepository(baseDatos.farmaciaDao())
         val fabrica = FarmaciaViewModelFactory(repositorio)
-
         setContent {
             SistemaFarmaciaTheme {
                 val farmaciaViewModel: FarmaciaViewModel = viewModel(factory = fabrica)
@@ -84,22 +67,34 @@ fun AppFarmacia(viewModel: FarmaciaViewModel) {
     val usuarioActual by viewModel.usuarioActual.collectAsStateWithLifecycle()
     val autenticando by viewModel.autenticando.collectAsStateWithLifecycle()
     val errorAcceso by viewModel.errorAcceso.collectAsStateWithLifecycle()
+    val registrando by viewModel.registrando.collectAsStateWithLifecycle()
+    val mostrarRegistro by viewModel.mostrarRegistro.collectAsStateWithLifecycle()
 
     if (usuarioActual == null) {
         Scaffold { espacio ->
             Box(Modifier.padding(espacio)) {
-                InicioSesionScreen(
-                    autenticando = autenticando,
-                    mensajeError = errorAcceso,
-                    alIniciarSesion = { usuario, contrasena -> viewModel.iniciarSesion(usuario, contrasena) }
-                )
+                if (mostrarRegistro) {
+                    RegistroScreen(
+                        autenticando = registrando,
+                        mensajeError = errorAcceso,
+                        alRegistrarse = { usuario, nombre, correo, contrasena ->
+                            viewModel.registrarUsuario(usuario, nombre, correo, contrasena)
+                        },
+                        alIrLogin = { viewModel.mostrarPantallaRegistro(false) }
+                    )
+                } else {
+                    InicioSesionScreen(
+                        autenticando = autenticando,
+                        mensajeError = errorAcceso,
+                        alIniciarSesion = { usuario, contrasena -> viewModel.iniciarSesion(usuario, contrasena) },
+                        alIrRegistro = { viewModel.mostrarPantallaRegistro(true) }
+                    )
+                }
             }
         }
     } else {
-        // Cada sesión tiene su propia navegación; la anterior se descarta al salir.
-        key(viewModel.claveSesion) {
-            ContenidoFarmacia(viewModel)
-        }
+        // La navegación anterior se descarta al cerrar o cambiar de cuenta.
+        key(viewModel.claveSesion) { ContenidoFarmacia(viewModel) }
     }
 }
 
@@ -109,6 +104,8 @@ private data class Destino(val ruta: String, val nombre: String, val icono: Imag
 @Composable
 private fun ContenidoFarmacia(viewModel: FarmaciaViewModel) {
     val usuarioActual by viewModel.usuarioActual.collectAsStateWithLifecycle()
+    val usuario = usuarioActual ?: return
+    val administrador = usuario.rol == Rol.ADMINISTRADOR
     val busqueda by viewModel.busqueda.collectAsStateWithLifecycle()
     val categoriaSeleccionada by viewModel.categoriaSeleccionada.collectAsStateWithLifecycle()
     val cantidadesCarrito by viewModel.cantidadesCarrito.collectAsStateWithLifecycle()
@@ -121,6 +118,7 @@ private fun ContenidoFarmacia(viewModel: FarmaciaViewModel) {
     val navegacion = rememberNavController()
     val entradaActual by navegacion.currentBackStackEntryAsState()
     val rutaActual = entradaActual?.destination?.route ?: Rutas.INICIO
+    val contexto = LocalContext.current.applicationContext
 
     LaunchedEffect(errorOperacion) {
         errorOperacion?.let { mensaje ->
@@ -131,24 +129,36 @@ private fun ContenidoFarmacia(viewModel: FarmaciaViewModel) {
 
     val categorias = Categorias.disponibles.map { Categoria(it) }
     val cantidadCarrito = cantidadesCarrito.values.sum()
-    val totalCarrito = medicamentos.sumOf { medicamento ->
+    val total = medicamentos.sumOf { medicamento ->
         val cantidad = cantidadesCarrito[medicamento.id] ?: 0
         val precio = medicamento.precio.filter(Char::isDigit).toLongOrNull() ?: 0L
         cantidad * precio
     }
-    val totalFormateado = "$" + String.format(Locale.US, "%,d", totalCarrito).replace(',', '.')
-    val destinos = listOf(
+    val totalFormateado = "$" + String.format(Locale.US, "%,d", total).replace(',', '.')
+    val destinos = if (administrador) listOf(
         Destino(Rutas.INICIO, "Inicio", Icons.Default.Home),
         Destino(Rutas.INVENTARIO, "Inventario", Icons.Default.Inventory2),
+        Destino(Rutas.REMOTO, "En línea", Icons.Default.Cloud),
+        Destino(Rutas.PERFIL, "Perfil", Icons.Default.Person)
+    ) else listOf(
+        Destino(Rutas.INICIO, "Catálogo", Icons.Default.Home),
         Destino(Rutas.CARRITO, "Carrito", Icons.Default.ShoppingCart),
+        Destino(Rutas.PRECIOS, "Precios", Icons.Default.CurrencyExchange),
         Destino(Rutas.PERFIL, "Perfil", Icons.Default.Person)
     )
+    val irA: (String) -> Unit = { ruta ->
+        navegacion.navigate(ruta) {
+            popUpTo(Rutas.INICIO) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         topBar = {
             Column {
                 TopAppBar(title = { Text("GestorPharma", fontWeight = FontWeight.Bold) })
-                if (rutaActual == Rutas.INICIO) {
+                if (!administrador && rutaActual == Rutas.INICIO) {
                     OutlinedTextField(
                         value = busqueda,
                         onValueChange = { viewModel.cambiarBusqueda(it) },
@@ -173,23 +183,13 @@ private fun ContenidoFarmacia(viewModel: FarmaciaViewModel) {
                 destinos.forEach { destino ->
                     NavigationBarItem(
                         selected = rutaActual == destino.ruta,
-                        onClick = {
-                            navegacion.navigate(destino.ruta) {
-                                popUpTo(Rutas.INICIO) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        onClick = { irA(destino.ruta) },
                         icon = {
                             BadgedBox(badge = {
                                 if (destino.ruta == Rutas.CARRITO && cantidadCarrito > 0) {
-                                    Badge {
-                                        Text(if (cantidadCarrito > 99) "99+" else cantidadCarrito.toString())
-                                    }
+                                    Badge { Text(if (cantidadCarrito > 99) "99+" else cantidadCarrito.toString()) }
                                 }
-                            }) {
-                                Icon(destino.icono, contentDescription = null)
-                            }
+                            }) { Icon(destino.icono, contentDescription = null) }
                         },
                         label = { Text(destino.nombre) }
                     )
@@ -200,44 +200,81 @@ private fun ContenidoFarmacia(viewModel: FarmaciaViewModel) {
     ) { espacio ->
         NavHost(navegacion, startDestination = Rutas.INICIO, modifier = Modifier.padding(espacio)) {
             composable(Rutas.INICIO) {
-                InicioScreen(
-                    usuarioActual = usuarioActual,
-                    listaCategorias = categorias,
-                    categoriaSeleccionada = categoriaSeleccionada,
-                    alSeleccionarCategoria = { viewModel.seleccionarCategoria(it) },
-                    medicamentosFiltrados = medicamentosFiltrados,
-                    cantidadesCarrito = cantidadesCarrito,
-                    alAumentar = { viewModel.aumentarCantidad(it) },
-                    alDisminuir = { viewModel.disminuirCantidad(it) }
-                )
+                if (administrador) {
+                    InicioAdminScreen(
+                        usuarioActual = usuario,
+                        totalProductos = medicamentos.size,
+                        alIrInventario = { irA(Rutas.INVENTARIO) },
+                        alIrDatosRemotos = { irA(Rutas.REMOTO) }
+                    )
+                } else {
+                    InicioClienteScreen(
+                        usuarioActual = usuario,
+                        listaCategorias = categorias,
+                        categoriaSeleccionada = categoriaSeleccionada,
+                        alSeleccionarCategoria = { viewModel.seleccionarCategoria(it) },
+                        medicamentosFiltrados = medicamentosFiltrados,
+                        cantidadesCarrito = cantidadesCarrito,
+                        alAumentar = { viewModel.aumentarCantidad(it) },
+                        alDisminuir = { viewModel.disminuirCantidad(it) }
+                    )
+                }
             }
-            composable(Rutas.INVENTARIO) {
-                GestionInventarioScreen(
-                    listaMedicamentos = medicamentos,
-                    alAgregarMedicamento = { viewModel.agregarMedicamento(it) },
-                    alActualizarMedicamento = { viewModel.actualizarMedicamento(it) },
-                    alEliminarMedicamento = { viewModel.eliminarMedicamento(it) }
-                )
-            }
-            composable(Rutas.CARRITO) {
-                CarritoScreen(
-                    cantidadesCarrito = cantidadesCarrito,
-                    listaMedicamentos = medicamentos,
-                    totalFormateado = totalFormateado,
-                    direccionEnvio = usuarioActual?.direccionEnvio.orEmpty(),
-                    alAumentar = { viewModel.aumentarCantidad(it) },
-                    alDisminuir = { viewModel.disminuirCantidad(it) },
-                    alVaciarCarrito = { viewModel.vaciarCarrito() },
-                    alConfirmarPedido = {
-                        viewModel.registrarPedido {
-                            alcance.launch { avisos.showSnackbar("Pedido registrado") }
+            if (administrador) {
+                composable(Rutas.INVENTARIO) {
+                    GestionInventarioScreen(
+                        listaMedicamentos = medicamentos,
+                        alAgregarMedicamento = { viewModel.agregarMedicamento(it) },
+                        alActualizarMedicamento = { viewModel.actualizarMedicamento(it) },
+                        alEliminarMedicamento = { viewModel.eliminarMedicamento(it) },
+                        alGuardarFoto = { id, uri -> viewModel.guardarFotoMedicamento(id, uri) },
+                        alEliminarFoto = { viewModel.eliminarFotoMedicamento(it) }
+                    )
+                }
+                composable(Rutas.REMOTO) {
+                    val fabrica = remember { FarmaciaRemotaViewModelFactory(FarmaciaRemotaRepository(BuildConfig.URL_CATALOGO), true) }
+                    val remoto: FarmaciaRemotaViewModel = viewModel(factory = fabrica)
+                    val estado by remoto.estado.collectAsStateWithLifecycle()
+                    CatalogoRemotoScreen(
+                        estado = estado,
+                        alReintentar = { remoto.cargar() },
+                        alCrear = { remoto.crear(it) },
+                        alEditar = { id, datos -> remoto.editar(id, datos) },
+                        alEliminar = { remoto.eliminar(it) },
+                        alLimpiarMensaje = { remoto.limpiarMensaje() },
+                        alGuardarEnInventario = { producto ->
+                            val precio = "$" + String.format(Locale.US, "%,d", producto.precio).replace(',', '.')
+                            viewModel.guardarEnInventario(
+                                Medicamento(0, producto.nombre, producto.descripcion, precio, enOferta = producto.enOferta, categoria = producto.categoria)
+                            ) { alcance.launch { avisos.showSnackbar("Producto guardado en el inventario") } }
                         }
-                    }
-                )
+                    )
+                }
+            } else {
+                composable(Rutas.CARRITO) {
+                    CarritoScreen(
+                        cantidadesCarrito = cantidadesCarrito,
+                        listaMedicamentos = medicamentos,
+                        totalFormateado = totalFormateado,
+                        direccionEnvio = usuario.direccionEnvio,
+                        alAumentar = { viewModel.aumentarCantidad(it) },
+                        alDisminuir = { viewModel.disminuirCantidad(it) },
+                        alVaciarCarrito = { viewModel.vaciarCarrito() },
+                        alConfirmarPedido = {
+                            viewModel.registrarPedido { alcance.launch { avisos.showSnackbar("Pedido registrado") } }
+                        }
+                    )
+                }
+                composable(Rutas.PRECIOS) {
+                    val fabrica = remember { TasaCambioViewModelFactory(TasaCambioRepository(contexto)) }
+                    val cambio: TasaCambioViewModel = viewModel(factory = fabrica)
+                    val estado by cambio.estado.collectAsStateWithLifecycle()
+                    PreciosScreen(estado, medicamentos, alReintentar = { cambio.cargar() })
+                }
             }
             composable(Rutas.PERFIL) {
                 PerfilScreen(
-                    usuarioActual = usuarioActual,
+                    usuarioActual = usuario,
                     historialPedidos = historialPedidos,
                     alActualizarDireccion = { viewModel.actualizarDireccionEnvio(it) },
                     alCerrarSesion = { viewModel.cerrarSesion() }

@@ -14,13 +14,20 @@ android {
         applicationId = "com.example.sistemafarmacia"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "3.0"
+        buildConfigField("String", "URL_CATALOGO", "\"https://6b0da56a895470b8a160a708.mockapi.io/\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        create("pruebas") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".pruebas"
+            versionNameSuffix = "-pruebas"
+            matchingFallbacks += listOf("debug")
+        }
         release {
             optimization {
                 enable = true
@@ -34,7 +41,9 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
+    testBuildType = "pruebas"
 }
 
 ksp {
@@ -42,6 +51,8 @@ ksp {
 }
 
 dependencies {
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.gson)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

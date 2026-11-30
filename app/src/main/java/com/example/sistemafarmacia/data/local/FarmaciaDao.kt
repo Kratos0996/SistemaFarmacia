@@ -56,48 +56,64 @@ interface FarmaciaDao {
     @Query("DELETE FROM medicamentos WHERE id = :id")
     suspend fun eliminarMedicamento(id: Int)
 
-    @Query("SELECT * FROM cart_items")
-    fun observarCarrito(): Flow<List<CartItemEntity>>
+    @Query("SELECT * FROM cart_items WHERE username = :nombreUsuario ORDER BY medicamentoId")
+    fun observarCarrito(nombreUsuario: String): Flow<List<CartItemEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardarItemCarrito(item: CartItemEntity)
 
-    @Query("DELETE FROM cart_items WHERE medicamentoId = :medicamentoId")
-    suspend fun eliminarItemCarrito(medicamentoId: Int)
+    @Query("DELETE FROM cart_items WHERE username = :nombreUsuario AND medicamentoId = :medicamentoId")
+    suspend fun eliminarItemCarrito(nombreUsuario: String, medicamentoId: Int)
 
-    @Query("DELETE FROM cart_items")
-    suspend fun vaciarCarrito()
+    @Query("DELETE FROM cart_items WHERE username = :nombreUsuario")
+    suspend fun vaciarCarrito(nombreUsuario: String)
 
-    @Query("SELECT quantity FROM cart_items WHERE medicamentoId = :medicamentoId LIMIT 1")
-    suspend fun obtenerCantidad(medicamentoId: Int): Int?
+    @Query("SELECT quantity FROM cart_items WHERE username = :nombreUsuario AND medicamentoId = :medicamentoId LIMIT 1")
+    suspend fun obtenerCantidad(nombreUsuario: String, medicamentoId: Int): Int?
 
     @Query("""
         SELECT m.nombre, m.precio, c.quantity AS cantidad
         FROM cart_items c INNER JOIN medicamentos m ON m.id = c.medicamentoId
+        WHERE c.username = :nombreUsuario
         ORDER BY m.id
     """)
-    suspend fun consultarDetalleCarrito(): List<DetalleCarrito>
+    suspend fun consultarDetalleCarrito(nombreUsuario: String): List<DetalleCarrito>
 
     @Transaction
-    suspend fun aumentarCantidadCarrito(medicamentoId: Int) {
+    suspend fun aumentarCantidadCarrito(nombreUsuario: String, medicamentoId: Int) {
+        requireNotNull(buscarUsuario(nombreUsuario)) { "Inicia sesión para usar el carrito" }
         requireNotNull(buscarMedicamento(medicamentoId)) { "El medicamento ya no está disponible" }
-        val cantidadActual = obtenerCantidad(medicamentoId) ?: 0
+        val cantidadActual = obtenerCantidad(nombreUsuario, medicamentoId) ?: 0
         require(cantidadActual < 999) { "El máximo por medicamento es de 999 unidades" }
-        guardarItemCarrito(CartItemEntity(medicamentoId, cantidadActual + 1))
+        guardarItemCarrito(CartItemEntity(nombreUsuario, medicamentoId, cantidadActual + 1))
     }
 
     @Transaction
-    suspend fun disminuirCantidadCarrito(medicamentoId: Int) {
-        val cantidadActual = obtenerCantidad(medicamentoId) ?: return
-        if (cantidadActual > 1) guardarItemCarrito(CartItemEntity(medicamentoId, cantidadActual - 1))
-        else eliminarItemCarrito(medicamentoId)
+    suspend fun disminuirCantidadCarrito(nombreUsuario: String, medicamentoId: Int) {
+        val cantidadActual = obtenerCantidad(nombreUsuario, medicamentoId) ?: return
+        if (cantidadActual > 1) guardarItemCarrito(CartItemEntity(nombreUsuario, medicamentoId, cantidadActual - 1))
+        else eliminarItemCarrito(nombreUsuario, medicamentoId)
     }
 
     @Query("SELECT * FROM users WHERE username = :nombreUsuario LIMIT 1")
     suspend fun buscarUsuario(nombreUsuario: String): UserEntity?
 
+    @Query("SELECT * FROM users WHERE username = :nombreUsuario COLLATE NOCASE LIMIT 1")
+    suspend fun buscarUsuarioSinMayusculas(nombreUsuario: String): UserEntity?
+
+    @Query("SELECT * FROM users WHERE email = :correo COLLATE NOCASE LIMIT 1")
+    suspend fun buscarPorCorreo(correo: String): UserEntity?
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertarUsuario(usuario: UserEntity)
+    suspend fun insertarUsuario(usuario: UserEntity): Long
+
+    @Transaction
+    suspend fun registrarCliente(usuario: UserEntity) {
+        require(usuario.role == "Cliente") { "El registro público permite crear clientes" }
+        require(buscarUsuarioSinMayusculas(usuario.username) == null) { "El usuario ya existe" }
+        require(buscarPorCorreo(usuario.email) == null) { "El correo ya está registrado" }
+        check(insertarUsuario(usuario) != -1L) { "El usuario ya existe" }
+    }
 
     @Query("UPDATE users SET passwordHash = :hash, salt = :sal WHERE username = :nombreUsuario")
     suspend fun actualizarClave(nombreUsuario: String, hash: String, sal: String)
@@ -111,10 +127,20 @@ interface FarmaciaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertarPedido(pedido: PedidoEntity)
 
+    @Query("SELECT * FROM fotos_medicamentos ORDER BY medicamentoId")
+    fun observarFotosMedicamentos(): Flow<List<FotoMedicamentoEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarFotoMedicamento(foto: FotoMedicamentoEntity)
+
+    @Query("DELETE FROM fotos_medicamentos WHERE medicamentoId = :medicamentoId")
+    suspend fun eliminarFotoMedicamento(medicamentoId: Int)
+
     @Transaction
     suspend fun confirmarPedido(nombreUsuario: String, fecha: String, direccionEnvio: String) {
         // El pedido y el vaciado usan el mismo carrito, aunque la pantalla aún no se haya actualizado.
-        val detalle = consultarDetalleCarrito()
+        requireNotNull(buscarUsuario(nombreUsuario)) { "Inicia sesión para confirmar un pedido" }
+        val detalle = consultarDetalleCarrito(nombreUsuario)
         require(detalle.isNotEmpty()) { "Agrega medicamentos al carrito antes de confirmar" }
         val total = detalle.fold(0L) { acumulado, item ->
             val precio = item.precio.filter { it.isDigit() }.toLongOrNull()
@@ -134,6 +160,6 @@ interface FarmaciaDao {
                 direccionEnvio = direccionEnvio
             )
         )
-        vaciarCarrito()
+        vaciarCarrito(nombreUsuario)
     }
 }

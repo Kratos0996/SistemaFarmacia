@@ -6,10 +6,11 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.sistemafarmacia.util.SeguridadContrasenas
 
 @Database(
-    entities = [MedicamentoEntity::class, CartItemEntity::class, UserEntity::class, PedidoEntity::class, AppMetadataEntity::class],
-    version = 4,
+    entities = [MedicamentoEntity::class, CartItemEntity::class, UserEntity::class, PedidoEntity::class, AppMetadataEntity::class, FotoMedicamentoEntity::class],
+    version = 5,
     exportSchema = true
 )
 abstract class FarmaciaDatabase : RoomDatabase() {
@@ -63,6 +64,49 @@ abstract class FarmaciaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRACION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // El carrito anterior era compartido. Se conserva a nombre de admin,
+                // sin copiarlo a los clientes que se registren a partir de esta versión.
+                val existeAdmin = db.query("SELECT 1 FROM users WHERE username = 'admin' LIMIT 1").use { it.moveToFirst() }
+                if (!existeAdmin) {
+                    val sal = SeguridadContrasenas.generarSal()
+                    db.execSQL(
+                        "INSERT INTO users (username, passwordHash, salt, fullName, email, role, direccionEnvio) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        arrayOf("admin", SeguridadContrasenas.calcularHash("Farmacia123!", sal), sal,
+                            "Administrador GestorPharma", "admin@gestorpharma.com", "Administrador",
+                            "Calle 12 # 34 - 56, Barrio Centro")
+                    )
+                }
+                db.execSQL("""
+                    CREATE TABLE cart_items_por_usuario (
+                        username TEXT NOT NULL,
+                        medicamentoId INTEGER NOT NULL,
+                        quantity INTEGER NOT NULL,
+                        PRIMARY KEY(username, medicamentoId),
+                        FOREIGN KEY(medicamentoId) REFERENCES medicamentos(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(username) REFERENCES users(username) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO cart_items_por_usuario (username, medicamentoId, quantity)
+                    SELECT 'admin', c.medicamentoId, c.quantity
+                    FROM cart_items c INNER JOIN medicamentos m ON m.id = c.medicamentoId
+                    WHERE c.quantity > 0
+                """.trimIndent())
+                db.execSQL("DROP TABLE cart_items")
+                db.execSQL("ALTER TABLE cart_items_por_usuario RENAME TO cart_items")
+                db.execSQL("CREATE INDEX index_cart_items_medicamentoId ON cart_items (medicamentoId)")
+                db.execSQL("""
+                    CREATE TABLE fotos_medicamentos (
+                        medicamentoId INTEGER NOT NULL PRIMARY KEY,
+                        uri TEXT NOT NULL,
+                        FOREIGN KEY(medicamentoId) REFERENCES medicamentos(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+            }
+        }
+
         @Volatile
         private var instancia: FarmaciaDatabase? = null
 
@@ -73,7 +117,7 @@ abstract class FarmaciaDatabase : RoomDatabase() {
                     FarmaciaDatabase::class.java,
                     "farmacia_database"
                 )
-                    .addMigrations(MIGRACION_1_3, MIGRACION_3_4)
+                    .addMigrations(MIGRACION_1_3, MIGRACION_3_4, MIGRACION_4_5)
                     .build()
                     .also { instancia = it }
             }

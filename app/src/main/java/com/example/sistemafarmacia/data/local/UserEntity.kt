@@ -10,6 +10,6 @@ data class UserEntity(
     val salt: String,
     val fullName: String,
     val email: String,
-    val role: String = "Administrador",
+    val role: String = "Cliente",
     val direccionEnvio: String = "Calle 12 # 34 - 56, Barrio Centro"
 )

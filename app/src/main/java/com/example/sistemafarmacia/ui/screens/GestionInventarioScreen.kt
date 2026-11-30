@@ -37,19 +37,26 @@ import com.example.sistemafarmacia.model.Medicamento
 import com.example.sistemafarmacia.ui.components.ResumenInventario
 import com.example.sistemafarmacia.ui.components.FormularioMedicamento
 import com.example.sistemafarmacia.ui.components.TarjetaProducto
+import com.example.sistemafarmacia.ui.components.CapturarFotoProducto
 
 @Composable
 fun GestionInventarioScreen(
     listaMedicamentos: List<Medicamento>,
     alAgregarMedicamento: (Medicamento) -> Unit,
     alActualizarMedicamento: (Medicamento) -> Unit,
-    alEliminarMedicamento: (Int) -> Unit
+    alEliminarMedicamento: (Int) -> Unit,
+    alGuardarFoto: (Int, String) -> Unit = { _, _ -> },
+    alEliminarFoto: (Int) -> Unit = {}
 ) {
     var mostrarFormulario by rememberSaveable { mutableStateOf(false) }
     var idEnEdicion by rememberSaveable { mutableStateOf<Int?>(null) }
     var idParaEliminar by rememberSaveable { mutableStateOf<Int?>(null) }
+    var idParaFotografiar by rememberSaveable { mutableStateOf<Int?>(null) }
+    var idParaQuitarFoto by rememberSaveable { mutableStateOf<Int?>(null) }
     val medicamentoEnEdicion = listaMedicamentos.find { it.id == idEnEdicion }
     val medicamentoEliminar = listaMedicamentos.find { it.id == idParaEliminar }
+    val medicamentoFotografiar = listaMedicamentos.find { it.id == idParaFotografiar }
+    val medicamentoQuitarFoto = listaMedicamentos.find { it.id == idParaQuitarFoto }
 
     Scaffold(
         floatingActionButton = {
@@ -147,7 +154,9 @@ fun GestionInventarioScreen(
                         },
                         alEliminar = {
                             idParaEliminar = medicamento.id
-                        }
+                        },
+                        alFotografiar = { idParaFotografiar = medicamento.id },
+                        alQuitarFoto = { idParaQuitarFoto = medicamento.id }
                     )
                 }
             }
@@ -201,6 +210,27 @@ fun GestionInventarioScreen(
                 TextButton(onClick = { idParaEliminar = null }) {
                     Text("Cancelar")
                 }
+            }
+        )
+    }
+
+    if (medicamentoFotografiar != null) {
+        CapturarFotoProducto(medicamentoFotografiar, alGuardarFoto,
+            alCancelar = { idParaFotografiar = null })
+    }
+    if (medicamentoQuitarFoto != null) {
+        AlertDialog(
+            onDismissRequest = { idParaQuitarFoto = null },
+            title = { Text("Quitar fotografía") },
+            text = { Text("¿Quitar la fotografía de '${medicamentoQuitarFoto.nombre}'? El producto se conservará en el inventario.") },
+            confirmButton = {
+                Button(onClick = {
+                    alEliminarFoto(medicamentoQuitarFoto.id)
+                    idParaQuitarFoto = null
+                }) { Text("Quitar foto") }
+            },
+            dismissButton = {
+                TextButton(onClick = { idParaQuitarFoto = null }) { Text("Cancelar") }
             }
         )
     }

@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +61,8 @@ import androidx.compose.ui.unit.dp
 fun InicioSesionScreen(
     autenticando: Boolean,
     mensajeError: String?,
-    alIniciarSesion: (String, String) -> Unit
+    alIniciarSesion: (String, String) -> Unit,
+    alIrRegistro: () -> Unit = {}
 ) {
     var nombreUsuario by rememberSaveable { mutableStateOf("") }
     var contrasena by remember { mutableStateOf("") }
@@ -225,7 +227,11 @@ fun InicioSesionScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            TextButton(onClick = alIrRegistro, enabled = !autenticando) {
+                Text("Crear una cuenta de cliente")
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -262,6 +268,8 @@ fun InicioSesionScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Text("Cliente: cliente / Cliente123!", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

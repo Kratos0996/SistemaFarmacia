@@ -195,7 +195,8 @@ fun FormularioMedicamento(
                         enOferta = enOferta,
                         imagenEmoji = medicamentoEditar?.imagenEmoji ?: "",
                         imagenRes = medicamentoEditar?.imagenRes,
-                        categoria = categoria
+                        categoria = categoria,
+                        fotoUri = medicamentoEditar?.fotoUri
                     )
                     alGuardar(medicamento)
                 }

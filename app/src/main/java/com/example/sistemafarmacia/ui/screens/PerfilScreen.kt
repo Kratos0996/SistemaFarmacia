@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.sistemafarmacia.model.Pedido
 import com.example.sistemafarmacia.model.Usuario
+import com.example.sistemafarmacia.model.Rol
 
 @Composable
 fun PerfilScreen(
@@ -61,10 +62,11 @@ fun PerfilScreen(
     alActualizarDireccion: (String) -> Unit,
     alCerrarSesion: () -> Unit
 ) {
-    var mostrarDireccion by rememberSaveable { mutableStateOf(false) }
-    var mostrarPedidos by rememberSaveable { mutableStateOf(false) }
-    var mostrarCuenta by rememberSaveable { mutableStateOf(false) }
-    var nuevaDireccion by rememberSaveable { mutableStateOf(usuarioActual?.direccionEnvio ?: "") }
+    val esAdministrador = usuarioActual?.rol == Rol.ADMINISTRADOR
+    var mostrarDireccion by rememberSaveable(usuarioActual?.nombreUsuario) { mutableStateOf(false) }
+    var mostrarPedidos by rememberSaveable(usuarioActual?.nombreUsuario) { mutableStateOf(false) }
+    var mostrarCuenta by rememberSaveable(usuarioActual?.nombreUsuario) { mutableStateOf(false) }
+    var nuevaDireccion by rememberSaveable(usuarioActual?.nombreUsuario) { mutableStateOf(usuarioActual?.direccionEnvio ?: "") }
     var direccionInvalida by remember { mutableStateOf(false) }
 
     Column(
@@ -94,13 +96,13 @@ fun PerfilScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = usuarioActual?.nombreCompleto ?: "Administrador GestorPharma",
+            text = usuarioActual?.nombreCompleto.orEmpty(),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
 
         Text(
-            text = usuarioActual?.correo ?: "admin@gestorpharma.com",
+            text = usuarioActual?.correo.orEmpty(),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -123,7 +125,7 @@ fun PerfilScreen(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Rol: ${usuarioActual?.rol ?: "Administrador"}",
+                    text = "Rol: ${usuarioActual?.rol?.nombre.orEmpty()}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -137,7 +139,7 @@ fun PerfilScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Card(
+            if (!esAdministrador) Card(
                 modifier = Modifier.weight(1f)
             ) {
                 Column(
@@ -195,14 +197,14 @@ fun PerfilScreen(
                 .padding(bottom = 8.dp)
         )
 
-        OpcionPerfil(
+        if (!esAdministrador) OpcionPerfil(
             icono = Icons.AutoMirrored.Filled.ReceiptLong,
             titulo = "Historial de Compras",
             subtitulo = "Ver ${historialPedidos.size} pedidos anteriores",
             alSeleccionar = { mostrarPedidos = true }
         )
 
-        OpcionPerfil(
+        if (!esAdministrador) OpcionPerfil(
             icono = Icons.Default.LocationOn,
             titulo = "Dirección de Envío",
             subtitulo = usuarioActual?.direccionEnvio ?: "Calle 12 # 34 - 56, Barrio Centro",
@@ -248,7 +250,7 @@ fun PerfilScreen(
         Spacer(modifier = Modifier.height(24.dp))
     }
 
-    if (mostrarDireccion) {
+    if (mostrarDireccion && !esAdministrador) {
         AlertDialog(
             onDismissRequest = { mostrarDireccion = false },
             icon = {
@@ -300,7 +302,7 @@ fun PerfilScreen(
         )
     }
 
-    if (mostrarPedidos) {
+    if (mostrarPedidos && !esAdministrador) {
         AlertDialog(
             onDismissRequest = { mostrarPedidos = false },
             icon = {
@@ -355,7 +357,9 @@ fun PerfilScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Usuario: ${usuarioActual?.nombreUsuario.orEmpty()}")
-                    Text("La cuenta de demostración funciona sin conexión. La contraseña se verifica de forma segura en el dispositivo.")
+                    Text("Rol: ${usuarioActual?.rol?.nombre.orEmpty()}")
+                    Text(if (esAdministrador) "Puedes administrar el catálogo, las fotografías de productos y los datos remotos." else "Tu carrito, dirección e historial pertenecen a tu cuenta y se conservan en este dispositivo.")
+                    Text("La contraseña se verifica de forma segura en este dispositivo.")
                     Text("La sesión termina al cerrar sesión o al iniciar un proceso nuevo de la aplicación.")
                 }
             },

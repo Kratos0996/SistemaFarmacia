@@ -9,5 +9,8 @@ data class Medicamento(
     val enOferta: Boolean = false,
     val imagenEmoji: String = "💊",
     val imagenRes: Int? = null,
-    val categoria: String = "Medicamentos"
+    val categoria: String = "Medicamentos",
+    // Se incorpora desde FotoMedicamentoEntity al estado de presentación, sin alterar
+    // el esquema histórico de medicamentos ni persistir recursos Android.
+    val fotoUri: String? = null
 )
