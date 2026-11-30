@@ -94,10 +94,7 @@ Lint terminó con cero errores y once advertencias. Las pruebas de fotografía c
 ## Presentación y referencias
 
 - [Pitch en PDF](presentacion/GestorPharma-pitch.pdf).
-- [Pitch editable en PowerPoint](presentacion/GestorPharma-pitch.pptx), con guion en las notas para menos de cinco minutos.
 - [SensorLab del profesor](https://github.com/JCEspitia/SensorLab): SensorManager, mediciones y ciclo de vida.
 - [TaskFlow del profesor](https://github.com/JCEspitia/TaskFlow): Room, Repository, ViewModel, Factory y consultas Retrofit.
 - [ElectroStoreApp del profesor](https://github.com/JCEspitia/ElectroStoreApp): catálogo, categorías, carrito y navegación Compose.
-- [Repositorio de SistemaFarmacia](https://github.com/Kratos0996/SistemaFarmacia).
 
-Para la entrega se deben adjuntar el APK, el enlace al repositorio y la presentación. El teléfono debe estar preparado para demostrar las dos cuentas, sensor, cámara, persistencia y operaciones con Internet.
